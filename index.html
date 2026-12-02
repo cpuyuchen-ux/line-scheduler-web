@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="LINE排程" />
+  <title>個人 LINE 訊息排程器</title>
+  <style>
+    :root {
+      --primary: #06C755;
+      --primary-dark: #05a847;
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 520px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { font-size: 1.35rem; margin: 0; }
+    .icon-btn { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 0.9rem; cursor: pointer; color: var(--text); }
+    .card { background: var(--card); border-radius: 14px; padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+    .field-title { font-size: 1rem; font-weight: 700; margin: 0 0 10px 0; }
+    .divider { height: 1px; background: var(--border); margin: 16px 0; }
+    .row { display: flex; gap: 10px; }
+    .row > div { flex: 1; }
+    label.sub { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px;
+      font-size: 1rem; background: #fff; color: var(--text); outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    textarea { resize: vertical; min-height: 110px; }
+    .btn-primary {
+      width: 100%; background: var(--primary); color: #fff; border: none; border-radius: 10px;
+      padding: 13px; font-size: 1.05rem; font-weight: 600; cursor: pointer; margin-top: 14px;
+    }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .msg-box { padding: 10px 12px; border-radius: 8px; font-size: 0.9rem; margin-top: 12px; display: none; }
+    .msg-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .msg-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .task-item { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; position: relative; }
+    .task-item p { margin: 4px 0; font-size: 0.95rem; line-height: 1.4; word-break: break-word; }
+    .task-del {
+      position: absolute; top: 10px; right: 10px; background: none; border: 1px solid #fecaca;
+      color: var(--danger); border-radius: 6px; padding: 3px 8px; font-size: 0.8rem; cursor: pointer;
+    }
+    .hidden { display: none; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>💬 LINE 訊息排程器</h1>
+      <button class="icon-btn" onclick="toggleSettings()">⚙️ 設定</button>
+    </header>
+
+    <!-- 連線設定區（僅存於本機瀏覽器） -->
+    <div id="settingsCard" class="card hidden">
+      <div class="field-title">GitHub 連線設定（僅存於此裝置）</div>
+      <label class="sub">私人資料專案（格式：帳號/personal-line-scheduler）</label>
+      <input type="text" id="cfgRepo" placeholder="例如：yourname/personal-line-scheduler" style="margin-bottom:10px;" />
+      <label class="sub">GitHub Token（ghp_ 開頭）</label>
+      <input type="password" id="cfgToken" placeholder="貼上你的 Personal Access Token" />
+      <button class="btn-primary" onclick="saveSettings()">儲存設定並載入資料</button>
+    </div>
+
+    <!-- 三欄位排程表單 -->
+    <div class="card">
+      <div class="field-title">1. 發送時間</div>
+      <div class="row">
+        <div>
+          <label class="sub">發送日期</label>
+          <input type="date" id="sendDate" />
+        </div>
+        <div>
+          <label class="sub">發送時刻</label>
+          <input type="time" id="sendTime" />
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="field-title">2. 訊息接收人（Line好友名稱）</div>
+      <select id="recipient">
+        <option value="">載入通訊錄中...</option>
+      </select>
+
+      <div class="divider"></div>
+
+      <div class="field-title">3. 訊息內容</div>
+      <textarea id="message" placeholder="輸入你想在指定時間寄出的訊息..."></textarea>
+
+      <button id="submitBtn" class="btn-primary" onclick="addSchedule()">確認並建立排程</button>
+      <div id="statusMsg" class="msg-box"></div>
+    </div>
+
+    <!-- 待發送排程清單 -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <div class="field-title" style="margin:0;">待發送排程清單</div>
+        <button class="icon-btn" onclick="loadAll()">🔄 重新整理</button>
+      </div>
+      <div id="scheduleList" class="muted">請先完成右上角設定。</div>
+    </div>
+  </div>
+
+  <script>
+    let currentSchedules = [];
+    let currentSha = "";
+
+    // 處理中文 UTF-8 的 Base64 編解碼
+    function utf8ToBase64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let binary = "";
+      bytes.forEach(b => binary += String.fromCharCode(b));
+      return btoa(binary);
+    }
+    function base64ToUtf8(b64) {
+      const binary = atob(b64.replace(/\s/g, ""));
+      const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+      return new TextDecoder().decode(bytes);
+    }
+
+    function getConfig() {
+      return {
+        repo: localStorage.getItem("gh_repo") || "",
+        token: localStorage.getItem("gh_token") || ""
+      };
+    }
+
+    function toggleSettings() {
+      document.getElementById("settingsCard").classList.toggle("hidden");
+    }
+
+    function saveSettings() {
+      const repo = document.getElementById("cfgRepo").value.trim();
+      const token = document.getElementById("cfgToken").value.trim();
+      if (!repo || !token) return showMsg("請完整填寫專案名稱與 Token。", true);
+      localStorage.setItem("gh_repo", repo);
+      localStorage.setItem("gh_token", token);
+      document.getElementById("settingsCard").classList.add("hidden");
+      loadAll();
+    }
+
+    function showMsg(text, isErr = false) {
+      const el = document.getElementById("statusMsg");
+      el.textContent = text;
+      el.className = "msg-box " + (isErr ? "msg-err" : "msg-ok");
+      el.style.display = "block";
+    }
+
+    function setDefaultDateTime() {
+      const now = new Date(Date.now() + 5 * 60000); // 預設 5 分鐘後
+      const pad = n => String(n).padStart(2, "0");
+      document.getElementById("sendDate").value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+      document.getElementById("sendTime").value = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    }
+
+    async function fetchGitHubFile(path) {
+      const { repo, token } = getConfig();
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents/${path}?t=${Date.now()}`, {
+        headers: { "Authorization": `token ${token}`, "Accept": "application/vnd.github.v3+json" }
+      });
+      if (!res.ok) throw new Error(`無法讀取 ${path}（狀態碼 ${res.status}）`);
+      const data = await res.json();
+      return { content: JSON.parse(base64ToUtf8(data.content)), sha: data.sha };
+    }
+
+    async function updateGitHubFile(path, jsonObj, sha, commitMsg) {
+      const { repo, token } = getConfig();
+      const res = await fetch(`https://api.github.com/repos/${repo}/contents/${path}`, {
+        method: "PUT",
+        headers: {
+          "Authorization": `token ${token}`,
+          "Accept": "application/vnd.github.v3+json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          message: commitMsg,
+          content: utf8ToBase64(JSON.stringify(jsonObj, null, 2)),
+          sha: sha
+        })
+      });
+      if (!res.ok) throw new Error(`儲存失敗（狀態碼 ${res.status}）`);
+      return await res.json();
+    }
+
+    async function loadAll() {
+      const { repo, token } = getConfig();
+      if (!repo || !token) {
+        document.getElementById("settingsCard").classList.remove("hidden");
+        return;
+      }
+      try {
+        // 載入通訊錄
+        const contactsRes = await fetchGitHubFile("contacts.json");
+        const select = document.getElementById("recipient");
+        select.innerHTML = "";
+        Object.keys(contactsRes.content).forEach(name => {
+          const opt = document.createElement("option");
+          opt.value = name;
+          opt.textContent = name;
+          select.appendChild(opt);
+        });
+
+        // 載入排程清單
+        const schedRes = await fetchGitHubFile("schedules.json");
+        currentSchedules = schedRes.content;
+        currentSha = schedRes.sha;
+        renderSchedules();
+      } catch (err) {
+        showMsg("載入失敗，請檢查設定：" + err.message, true);
+      }
+    }
+
+    function renderSchedules() {
+      const listEl = document.getElementById("scheduleList");
+      const pending = currentSchedules
+        .filter(t => !t.sent)
+        .sort((a, b) => a.send_time.localeCompare(b.send_time));
+
+      if (pending.length === 0) {
+        listEl.innerHTML = '<div class="muted">目前沒有待發送的排程。</div>';
+        return;
+      }
+
+      listEl.innerHTML = pending.map(t => `
+        <div class="task-item">
+          <button class="task-del" onclick="deleteSchedule(${t.id})">取消</button>
+          <p><strong>發送時間：</strong>${t.send_time}</p>
+          <p><strong>訊息接收人：</strong>${t.name}</p>
+          <p><strong>訊息內容：</strong>${t.message.replace(/\n/g, "<br>")}</p>
+        </div>
+      `).join("");
+    }
+
+    async function addSchedule() {
+      const dateVal = document.getElementById("sendDate").value;
+      const timeVal = document.getElementById("sendTime").value;
+      const recipient = document.getElementById("recipient").value;
+      const message = document.getElementById("message").value.trim();
+
+      if (!dateVal || !timeVal || !recipient || !message) {
+        return showMsg("請完整填寫時間、接收人與訊息內容。", true);
+      }
+
+      const targetDt = new Date(`${dateVal}T${timeVal}:00`);
+      if (targetDt <= new Date()) {
+        return showMsg("「發送時間」必須晚於目前時間。", true);
+      }
+
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      btn.textContent = "儲存中...";
+
+      try {
+        // 寫入前重新抓取最新 SHA 避免衝突
+        const latest = await fetchGitHubFile("schedules.json");
+        const sendTimeStr = `${dateVal} ${timeVal}`;
+        latest.content.push({
+          id: Date.now(),
+          name: recipient,
+          send_time: sendTimeStr,
+          message: message,
+          sent: false
+        });
+
+        await updateGitHubFile("schedules.json", latest.content, latest.sha, `Add schedule for ${recipient}`);
+        document.getElementById("message").value = "";
+        showMsg(`排程已建立！將於 ${sendTimeStr} 傳送給「${recipient}」。`);
+        await loadAll();
+      } catch (err) {
+        showMsg(err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "確認並建立排程";
+      }
+    }
+
+    async function deleteSchedule(id) {
+      if (!confirm("確定要取消這筆排程嗎？")) return;
+      try {
+        const latest = await fetchGitHubFile("schedules.json");
+        const filtered = latest.content.filter(t => t.id !== id);
+        await updateGitHubFile("schedules.json", filtered, latest.sha, `Cancel schedule ${id}`);
+        showMsg("已取消該筆排程。");
+        await loadAll();
+      } catch (err) {
+        showMsg("取消失敗：" + err.message, true);
+      }
+    }
+
+    // 初始化
+    window.onload = () => {
+      const { repo, token } = getConfig();
+      document.getElementById("cfgRepo").value = repo;
+      document.getElementById("cfgToken").value = token;
+      setDefaultDateTime();
+      loadAll();
+    };
+  </script>
+</body>
+</html>
